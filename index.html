@@ -9142,5 +9142,152 @@ html[data-card-view="grid"] .app-body .cards-grid .poke-card .wish-heart{order:6
 })();
 </script>
 
+<style id="bulkDelCss">
+.bulk-del-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:0 0 12px;padding:10px 14px;border:1px dashed rgba(148,163,184,.6);border-radius:14px;background:transparent;color:var(--text2);font-family:inherit;font-weight:800;font-size:13px;cursor:pointer}
+#bulkDelOverlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:10060;display:flex;align-items:flex-end;justify-content:center}
+.bd-sheet{width:100%;max-width:560px;max-height:88vh;display:flex;flex-direction:column;background:var(--surface);border-radius:22px 22px 0 0;padding:16px 16px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(0,0,0,.4)}
+.bd-sheet h3{margin:0 0 10px;font-size:18px;font-weight:900}
+.bd-tabs{display:flex;gap:6px;margin-bottom:10px}
+.bd-tab{flex:1;padding:9px 6px;border-radius:12px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-family:inherit;font-weight:800;font-size:13px;cursor:pointer}
+.bd-tab.active{background:#ef4444;border-color:#ef4444;color:#fff}
+.bd-tools{display:flex;gap:6px;margin-bottom:8px;align-items:center}
+.bd-tools input,.bd-tools select{flex:1;min-width:0;padding:9px 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:inherit;font-size:13px}
+.bd-mini{flex:0 0 auto;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-family:inherit;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap}
+.bd-list{flex:1;overflow-y:auto;border:1px solid var(--border);border-radius:12px;min-height:140px}
+.bd-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--border);cursor:pointer;font-size:13px;font-weight:700}
+.bd-row:last-child{border-bottom:none}
+.bd-row input{width:18px;height:18px;accent-color:#ef4444;flex:0 0 auto}
+.bd-row small{display:block;font-weight:600;color:var(--text2);font-size:11px}
+.bd-row.sel{background:rgba(239,68,68,.1)}
+.bd-group{padding:6px 12px;font-size:11px;font-weight:900;color:var(--text2);background:var(--surface2);text-transform:uppercase;letter-spacing:.04em}
+.bd-foot{display:flex;gap:8px;margin-top:12px}
+.bd-foot .bd-go{flex:1;padding:13px;border:none;border-radius:14px;background:#ef4444;color:#fff;font-family:inherit;font-weight:900;font-size:15px;cursor:pointer}
+.bd-foot .bd-go:disabled{opacity:.45}
+.bd-foot .bd-cancel{padding:13px 18px;border-radius:14px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-family:inherit;font-weight:800;cursor:pointer}
+</style>
+<script>
+/* ══ Suppression en masse (Anthony) : blocs / collections / cartes ══ */
+(function(){
+  const isAdmin=()=>currentUser==='anthony';
+  const chunk=(a,n)=>{ const o=[]; for(let i=0;i<a.length;i+=n) o.push(a.slice(i,i+n)); return o; };
+  const inList=ids=>'in.('+ids.map(encodeURIComponent).join(',')+')';
+
+  window.openBulkDelete=function(opts){
+    if(!isAdmin()){ showToast('Réservé à Anthony'); return; }
+    opts=opts||{};
+    document.getElementById('bulkDelOverlay')?.remove();
+    let tab=opts.tab||'cards', q='', collId=opts.collId||currentCollId||'';
+    const sel={blocs:new Set(),colls:new Set(),cards:new Set()};
+    const ov=document.createElement('div'); ov.id='bulkDelOverlay';
+    ov.onclick=e=>{ if(e.target===ov) ov.remove(); };
+
+    function rows(){
+      const n=(q||'').trim().toLowerCase();
+      if(tab==='blocs') return blocs.filter(b=>!n||(b.nom||'').toLowerCase().includes(n)).map(b=>({id:b.id,t:b.nom,sub:collections.filter(c=>c.bloc_id===b.id).length+' collection(s)'}));
+      if(tab==='colls') return collections.filter(c=>!n||(c.nom||'').toLowerCase().includes(n)).map(c=>({id:c.id,t:c.nom,group:(blocs.find(b=>b.id===c.bloc_id)||{}).nom||'',sub:cartes.filter(x=>x.collection_id===c.id).length+' carte(s)'}));
+      return cartes.filter(c=>c.collection_id===collId && (!n||((c.nom||'')+' '+(c.numero||'')).toLowerCase().includes(n)))
+        .sort((a,b)=>(a.ordre??0)-(b.ordre??0)).map(c=>({id:c.id,t:c.nom,sub:'n°'+(c.numero||'')}));
+    }
+    const cur=()=>tab==='blocs'?sel.blocs:tab==='colls'?sel.colls:sel.cards;
+
+    function draw(){
+      const R=rows(), S=cur();
+      const total=sel.blocs.size+sel.colls.size+sel.cards.size;
+      let lastG=null;
+      const list=R.length? R.map(r=>{
+        let g=''; if(r.group!==undefined && r.group!==lastG){ lastG=r.group; g='<div class="bd-group">'+esc(r.group||'—')+'</div>'; }
+        return g+'<label class="bd-row '+(S.has(r.id)?'sel':'')+'"><input type="checkbox" data-id="'+esc(String(r.id))+'" '+(S.has(r.id)?'checked':'')+'><span>'+esc(r.t||'')+'<small>'+esc(r.sub||'')+'</small></span></label>';
+      }).join('') : '<div style="padding:18px;text-align:center;color:var(--text2);font-size:13px">Rien à afficher</div>';
+      const collSel = tab==='cards' ? '<select id="bdColl">'+'<option value="">— Choisir une collection —</option>'+collections.map(c=>'<option value="'+esc(String(c.id))+'" '+(String(c.id)===String(collId)?'selected':'')+'>'+esc(c.nom||'')+'</option>').join('')+'</select>' : '';
+      ov.innerHTML='<div class="bd-sheet"><h3>🗑️ Suppression en masse</h3>'
+        +'<div class="bd-tabs">'+[['cards','Cartes'],['colls','Collections'],['blocs','Blocs']].map(t=>'<button type="button" class="bd-tab '+(tab===t[0]?'active':'')+'" data-tab="'+t[0]+'">'+t[1]+(({cards:sel.cards,colls:sel.colls,blocs:sel.blocs})[t[0]].size?' ('+({cards:sel.cards,colls:sel.colls,blocs:sel.blocs})[t[0]].size+')':'')+'</button>').join('')+'</div>'
+        +'<div class="bd-tools">'+collSel+'</div>'
+        +'<div class="bd-tools"><input id="bdQ" type="search" placeholder="Rechercher…" value="'+esc(q)+'"><button type="button" class="bd-mini" id="bdAll">Tout</button><button type="button" class="bd-mini" id="bdNone">Aucun</button></div>'
+        +'<div class="bd-list">'+list+'</div>'
+        +'<div class="bd-foot"><button type="button" class="bd-cancel" id="bdCancel">Annuler</button><button type="button" class="bd-go" id="bdGo" '+(total?'':'disabled')+'>'+(total?'Supprimer ('+total+')':'Rien de sélectionné')+'</button></div></div>';
+      ov.querySelectorAll('.bd-tab').forEach(b=>b.onclick=()=>{ tab=b.dataset.tab; q=''; draw(); });
+      const qi=ov.querySelector('#bdQ'); qi.oninput=()=>{ q=qi.value; const pos=qi.selectionStart; draw(); const n=ov.querySelector('#bdQ'); n.focus(); try{n.setSelectionRange(pos,pos);}catch(e){} };
+      const cs=ov.querySelector('#bdColl'); if(cs) cs.onchange=()=>{ collId=cs.value; draw(); };
+      ov.querySelectorAll('.bd-row input').forEach(i=>i.onchange=()=>{ const id=i.dataset.id; const real=R.find(r=>String(r.id)===id).id; if(i.checked) S.add(real); else S.delete(real); draw(); });
+      ov.querySelector('#bdAll').onclick=()=>{ R.forEach(r=>S.add(r.id)); draw(); };
+      ov.querySelector('#bdNone').onclick=()=>{ R.forEach(r=>S.delete(r.id)); draw(); };
+      ov.querySelector('#bdCancel').onclick=()=>ov.remove();
+      ov.querySelector('#bdGo').onclick=run;
+      const list0=ov.querySelector('.bd-list'); if(list0) list0.scrollTop=draw._scroll||0;
+    }
+    async function run(){
+      const nb=sel.blocs.size, nc=sel.colls.size, nk=sel.cards.size;
+      const parts=[]; if(nb) parts.push(nb+' bloc(s) (avec toutes leurs collections et cartes)'); if(nc) parts.push(nc+' collection(s) (avec toutes leurs cartes)'); if(nk) parts.push(nk+' carte(s)');
+      if(!confirm('Supprimer définitivement :\n• '+parts.join('\n• ')+'\n\nCette action est irréversible.')) return;
+      const btn=ov.querySelector('#bdGo'); btn.disabled=true; btn.textContent='Suppression…';
+      try{
+        // 1) cartes isolées (+ leurs quantités / favoris)
+        const cardIds=[...sel.cards].map(String);
+        for(const part of chunk(cardIds,40)){
+          await sb('quantites?carte_id='+inList(part),{method:'DELETE',prefer:''});
+          try{ await sb('main_collection?carte_id='+inList(part),{method:'DELETE',prefer:''}); }catch(e){}
+          try{ await sb('card_wishlist?carte_id='+inList(part),{method:'DELETE',prefer:''}); }catch(e){}
+          await sb('cartes?id='+inList(part),{method:'DELETE',prefer:''});
+        }
+        cartes=cartes.filter(c=>!sel.cards.has(c.id));
+        // 2) collections
+        const collIds=[...sel.colls].map(String);
+        for(const part of chunk(collIds,40)) await sbDel('collections','?id='+inList(part));
+        cartes=cartes.filter(c=>!sel.colls.has(c.collection_id));
+        collections=collections.filter(c=>!sel.colls.has(c.id));
+        // 3) blocs
+        const blocIds=[...sel.blocs].map(String);
+        for(const part of chunk(blocIds,40)) await sbDel('blocs','?id='+inList(part));
+        const goneColls=new Set(collections.filter(c=>sel.blocs.has(c.bloc_id)).map(c=>c.id));
+        cartes=cartes.filter(c=>!goneColls.has(c.collection_id));
+        collections=collections.filter(c=>!sel.blocs.has(c.bloc_id));
+        blocs=blocs.filter(b=>!sel.blocs.has(b.id));
+        try{ saveToCache(); }catch(e){}
+        adminDirty=true; stockDirty=true;
+        ov.remove();
+        showToast('✅ Supprimé : '+parts.join(' · ').replace(/ \(avec[^)]*\)/g,''));
+        try{ renderAdmin(); }catch(e){}
+        // remettre la navigation à un niveau valide
+        if(currentCollId && !collections.some(c=>c.id===currentCollId)) currentCollId=null;
+        if(currentBlocId && !blocs.some(b=>b.id===currentBlocId)){ currentBlocId=null; currentCollId=null; }
+        if(activeTab==='collection'){
+          if(currentCollId){ const c=collections.find(x=>x.id===currentCollId); const b=blocs.find(x=>x.id===c.bloc_id); renderCards(c.id,c.nom,b.id,b.nom); }
+          else if(currentBlocId){ const b=blocs.find(x=>x.id===currentBlocId); renderCollections(b.id,b.nom); }
+          else renderBlocs();
+        }
+      }catch(e){ console.error(e); showToast('❌ '+(e.message||'Suppression impossible')); btn.disabled=false; btn.textContent='Réessayer'; }
+    }
+    draw(); document.body.appendChild(ov);
+  };
+
+  // Bouton dans l'admin (section « Supprimer des éléments »)
+  const _renderAdmin=window.renderAdmin;
+  window.renderAdmin=function(){
+    const r=_renderAdmin.apply(this,arguments);
+    try{
+      if(isAdmin()){
+        const h=[...document.querySelectorAll('#adminBody .admin-section h3')].find(x=>/Supprimer des éléments/.test(x.textContent));
+        if(h && !h.parentNode.querySelector('.bulk-del-btn')){
+          const b=document.createElement('button'); b.type='button'; b.className='bulk-del-btn'; b.innerHTML='🗑️ Suppression en masse (blocs, collections, cartes)';
+          b.onclick=()=>openBulkDelete({tab:'cards'}); h.after(b);
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+  // Bouton dans la grille d'une collection (Anthony, sa propre collection)
+  function ensureGridBtn(){
+    document.querySelectorAll('.app-body .card-view-switch').forEach(function(bar){
+      const prev=bar.previousElementSibling;
+      const has=prev && prev.classList.contains('bulk-del-btn');
+      const show=isAdmin() && activeTab==='collection' && currentCollId;
+      if(show && !has){ const b=document.createElement('button'); b.type='button'; b.className='bulk-del-btn'; b.innerHTML='🗑️ Supprimer des cartes'; b.onclick=()=>openBulkDelete({tab:'cards',collId:currentCollId}); bar.parentNode.insertBefore(b,bar); }
+      else if(!show && has) prev.remove();
+    });
+  }
+  let raf=0;
+  new MutationObserver(()=>{ if(raf) return; raf=requestAnimationFrame(()=>{ raf=0; ensureGridBtn(); }); }).observe(document.body,{childList:true,subtree:true});
+})();
+</script>
 </body>
 </html>
