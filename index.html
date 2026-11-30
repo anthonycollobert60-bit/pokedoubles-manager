@@ -9176,7 +9176,7 @@ html[data-card-view="grid"] .app-body .cards-grid .poke-card .wish-heart{order:6
     if(!isAdmin()){ showToast('Réservé à Anthony'); return; }
     opts=opts||{};
     document.getElementById('bulkDelOverlay')?.remove();
-    let tab=opts.tab||'cards', q='', collId=opts.collId||currentCollId||'';
+    let tab=opts.tab||'cards', q='', cq='', collId=opts.collId||currentCollId||'';
     const sel={blocs:new Set(),colls:new Set(),cards:new Set()};
     const ov=document.createElement('div'); ov.id='bulkDelOverlay';
     ov.onclick=e=>{ if(e.target===ov) ov.remove(); };
@@ -9198,7 +9198,9 @@ html[data-card-view="grid"] .app-body .cards-grid .poke-card .wish-heart{order:6
         let g=''; if(r.group!==undefined && r.group!==lastG){ lastG=r.group; g='<div class="bd-group">'+esc(r.group||'—')+'</div>'; }
         return g+'<label class="bd-row '+(S.has(r.id)?'sel':'')+'"><input type="checkbox" data-id="'+esc(String(r.id))+'" '+(S.has(r.id)?'checked':'')+'><span>'+esc(r.t||'')+'<small>'+esc(r.sub||'')+'</small></span></label>';
       }).join('') : '<div style="padding:18px;text-align:center;color:var(--text2);font-size:13px">Rien à afficher</div>';
-      const collSel = tab==='cards' ? '<select id="bdColl">'+'<option value="">— Choisir une collection —</option>'+collections.map(c=>'<option value="'+esc(String(c.id))+'" '+(String(c.id)===String(collId)?'selected':'')+'>'+esc(c.nom||'')+'</option>').join('')+'</select>' : '';
+      const cqn=(cq||'').trim().toLowerCase();
+      const collMatches=collections.filter(c=>!cqn||(c.nom||'').toLowerCase().includes(cqn)||String(c.id)===String(collId));
+      const collSel = tab==='cards' ? '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px"><input id="bdCollQ" type="search" placeholder="🔎 Rechercher une collection…" value="'+esc(cq)+'"><select id="bdColl">'+'<option value="">— Choisir une collection ('+collMatches.length+') —</option>'+collMatches.map(c=>'<option value="'+esc(String(c.id))+'" '+(String(c.id)===String(collId)?'selected':'')+'>'+esc(((blocs.find(b=>b.id===c.bloc_id)||{}).nom?((blocs.find(b=>b.id===c.bloc_id)||{}).nom+' · '):'')+(c.nom||''))+'</option>').join('')+'</select></div>' : '';
       ov.innerHTML='<div class="bd-sheet"><h3>🗑️ Suppression en masse</h3>'
         +'<div class="bd-tabs">'+[['cards','Cartes'],['colls','Collections'],['blocs','Blocs']].map(t=>'<button type="button" class="bd-tab '+(tab===t[0]?'active':'')+'" data-tab="'+t[0]+'">'+t[1]+(({cards:sel.cards,colls:sel.colls,blocs:sel.blocs})[t[0]].size?' ('+({cards:sel.cards,colls:sel.colls,blocs:sel.blocs})[t[0]].size+')':'')+'</button>').join('')+'</div>'
         +'<div class="bd-tools">'+collSel+'</div>'
@@ -9208,6 +9210,14 @@ html[data-card-view="grid"] .app-body .cards-grid .poke-card .wish-heart{order:6
       ov.querySelectorAll('.bd-tab').forEach(b=>b.onclick=()=>{ tab=b.dataset.tab; q=''; draw(); });
       const qi=ov.querySelector('#bdQ'); qi.oninput=()=>{ q=qi.value; const pos=qi.selectionStart; draw(); const n=ov.querySelector('#bdQ'); n.focus(); try{n.setSelectionRange(pos,pos);}catch(e){} };
       const cs=ov.querySelector('#bdColl'); if(cs) cs.onchange=()=>{ collId=cs.value; draw(); };
+      const cqi=ov.querySelector('#bdCollQ');
+      if(cqi) cqi.oninput=()=>{
+        cq=cqi.value; const pos=cqi.selectionStart;
+        const n=cq.trim().toLowerCase();
+        const m=n?collections.filter(c=>(c.nom||'').toLowerCase().includes(n)):[];
+        if(m.length===1) collId=m[0].id;   // une seule correspondance : sélection automatique
+        draw(); const e=ov.querySelector('#bdCollQ'); e.focus(); try{e.setSelectionRange(pos,pos);}catch(x){}
+      };
       ov.querySelectorAll('.bd-row input').forEach(i=>i.onchange=()=>{ const id=i.dataset.id; const real=R.find(r=>String(r.id)===id).id; if(i.checked) S.add(real); else S.delete(real); draw(); });
       ov.querySelector('#bdAll').onclick=()=>{ R.forEach(r=>S.add(r.id)); draw(); };
       ov.querySelector('#bdNone').onclick=()=>{ R.forEach(r=>S.delete(r.id)); draw(); };
