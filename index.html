@@ -2961,10 +2961,11 @@ function renderCards(collId, collNom, blocId, blocNom){
   const collObj=collections.find(c=>c.id===collId);
   const totalLabel = (collObj && collObj.set_total) ? `Set: ${collObj.set_total}` : 'Set: ?';
   document.getElementById('breadcrumbArea').innerHTML=`
-    <button class="back-btn" onclick="renderCollections('${blocId}','${esc(blocNom)}')">
+    <button class="back-btn" id="legacyBackBtn">
       <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>Retour
     </button>
 `;
+  { const lb=document.getElementById('legacyBackBtn'); if(lb) lb.onclick=function(){ renderCollections(blocId, blocNom); }; }
   const body=document.getElementById('appBody');
   const cards=cartes.filter(c=>c.collection_id===collId)
     .sort((a,b)=>cardOrderNum(a.numero)-cardOrderNum(b.numero));
