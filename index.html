@@ -9304,5 +9304,79 @@ html[data-card-view="grid"] .app-body .cards-grid .poke-card .wish-heart{order:6
   new MutationObserver(()=>{ if(raf) return; raf=requestAnimationFrame(()=>{ raf=0; ensureGridBtn(); }); }).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
+<style id="quickAddCss">
+.quick-add{position:absolute!important;right:8px;bottom:8px;z-index:3;width:30px;height:30px;padding:0;border-radius:999px;background:rgba(15,17,23,.78);color:#fff;border:1px solid rgba(255,255,255,.18);font-family:inherit;font-weight:700;font-size:18px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.quick-add small{display:none;position:absolute;right:-3px;bottom:-3px;min-width:14px;height:14px;border-radius:999px;background:var(--accent,#6366f1);color:#fff;font-size:9px;font-weight:900;line-height:14px;text-align:center}
+.quick-add:active{transform:scale(.92)}
+.quick-add.busy{opacity:.6;pointer-events:none}
+.quick-add.full{color:#4ade80;font-size:15px;pointer-events:none}
+html[data-card-view="list"] .app-body .cards-grid .poke-card .quick-add{top:50%;bottom:auto;right:12px;transform:translateY(-50%)}
+html[data-card-view="list"] .app-body .cards-grid .poke-card .quick-add:active{transform:translateY(-50%) scale(.92)}
+html[data-card-view="grid"] .app-body .cards-grid .poke-card .quick-add{right:4px;bottom:4px;width:26px;height:26px;font-size:16px}
+#qaSheet{position:fixed;inset:0;z-index:10080;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+#qaSheet .qa-box{width:100%;max-width:460px;background:var(--surface,#1a1d27);border:1px solid var(--border,#2b2f3d);border-radius:20px 20px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));color:var(--text,#fff)}
+#qaSheet h3{margin:0 0 2px;font-size:16px}
+#qaSheet .qa-sub{font-size:12px;color:var(--text2,#9aa0b4);margin-bottom:12px}
+#qaSheet .qa-lbl{font-size:12px;font-weight:700;color:var(--text2,#9aa0b4);margin:10px 0 6px}
+#qaSheet .qa-types{display:flex;gap:6px;flex-wrap:wrap}
+#qaSheet .qa-type{border:1px solid var(--border,#2b2f3d);background:rgba(255,255,255,.05);color:inherit;border-radius:999px;padding:7px 12px;font-family:inherit;font-weight:700;font-size:13px;cursor:pointer}
+#qaSheet .qa-type.on{background:var(--accent,#6366f1);border-color:transparent;color:#fff}
+#qaSheet .qa-step{display:flex;align-items:center;justify-content:center;gap:18px}
+#qaSheet .qa-step button{width:42px;height:42px;border-radius:50%;border:1px solid var(--border,#2b2f3d);background:rgba(255,255,255,.06);color:inherit;font-size:22px;font-weight:700;cursor:pointer}
+#qaSheet .qa-n{min-width:40px;text-align:center;font-size:26px;font-weight:900}
+#qaSheet .qa-act{display:flex;gap:8px;margin-top:16px}
+#qaSheet .qa-act button{flex:1;padding:12px;border-radius:12px;border:none;font-family:inherit;font-weight:800;font-size:14px;cursor:pointer}
+#qaSheet .qa-ok{background:var(--accent,#6366f1);color:#fff}
+#qaSheet .qa-no{background:rgba(255,255,255,.08);color:inherit}
+</style>
+<script>
+/* ══ Ajout rapide de doubles : bouton « + » en bas à droite de chaque carte ══
+   Ouvre une petite fenêtre : version (si plusieurs) + nombre de doubles à ajouter. */
+(function(){
+  function varLabel(card,t){ return t==='c' ? 'Commune' : (TYPE_LABELS[t]||t); }
+  function close(){ document.getElementById('qaSheet')?.remove(); }
+  function open(card){
+    close();
+    const types=TYPES.filter(t=>collectionHasRarete(card.id,t));
+    if(!types.length) types.push('c');
+    let sel=types[0], n=1;
+    const w=document.createElement('div'); w.id='qaSheet';
+    w.innerHTML='<div class="qa-box"><h3></h3><div class="qa-sub"></div><div class="qa-vwrap"><div class="qa-lbl">Version</div><div class="qa-types"></div></div><div class="qa-lbl">Nombre de doubles à ajouter</div><div class="qa-step"><button type="button" class="qa-minus">−</button><div class="qa-n">1</div><button type="button" class="qa-plus">＋</button></div><div class="qa-act"><button type="button" class="qa-no">Annuler</button><button type="button" class="qa-ok">Ajouter</button></div></div>';
+    w.querySelector('h3').textContent=card.nom||'Carte';
+    w.querySelector('.qa-sub').textContent=card.numero||'';
+    const tw=w.querySelector('.qa-types');
+    if(types.length<2) w.querySelector('.qa-vwrap').style.display='none';
+    function paint(){
+      w.querySelector('.qa-n').textContent=n;
+      tw.querySelectorAll('.qa-type').forEach(b=>b.classList.toggle('on',b.dataset.t===sel));
+      const cur=getQuantite(card.id,currentUser,sel);
+      w.querySelector('.qa-ok').textContent='Ajouter'+(cur?' (déjà '+cur+')':'');
+    }
+    types.forEach(t=>{ const b=document.createElement('button'); b.type='button'; b.className='qa-type'; b.dataset.t=t; b.textContent=varLabel(card,t); b.onclick=()=>{sel=t;paint();}; tw.appendChild(b); });
+    w.querySelector('.qa-minus').onclick=()=>{ n=Math.max(1,n-1); paint(); };
+    w.querySelector('.qa-plus').onclick=()=>{ n=Math.min(99,n+1); paint(); };
+    w.querySelector('.qa-no').onclick=close;
+    w.onclick=e=>{ if(e.target===w) close(); };
+    w.querySelector('.qa-ok').onclick=async()=>{
+      const ok=w.querySelector('.qa-ok'); ok.disabled=true;
+      try{ await changeQty(card.id,currentUser,sel,n); showToast('✅ +'+n+' · '+(card.nom||'')+' ('+varLabel(card,sel)+')'); close(); }
+      catch(e){ console.error(e); showToast('Ajout impossible'); ok.disabled=false; }
+    };
+    document.body.appendChild(w); paint();
+  }
+  function decorate(){
+    document.querySelectorAll('#cardsGrid .poke-card').forEach(el=>{
+      if(!currentUser){ el.querySelector('.quick-add')?.remove(); return; }
+      if(el.querySelector('.quick-add')) return;
+      const b=document.createElement('button'); b.type='button'; b.className='quick-add'; b.title='Ajouter des doubles'; b.textContent='＋';
+      b.onclick=ev=>{ ev.stopPropagation(); ev.preventDefault(); const c=cartes.find(x=>String(x.id)===String(el.dataset.id)); if(c) open(c); };
+      el.appendChild(b);
+    });
+  }
+  let raf=0;
+  new MutationObserver(()=>{ if(raf) return; raf=requestAnimationFrame(()=>{ raf=0; try{ decorate(); }catch(e){} }); }).observe(document.body,{childList:true,subtree:true});
+  decorate();
+})();
+</script>
 </body>
 </html>
