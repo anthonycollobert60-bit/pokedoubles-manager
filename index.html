@@ -3540,6 +3540,11 @@ function collectionHasRarete(carteId, rarete){
   if(!carte) return true; // par sécurité
   const coll=collections.find(c=>c.id===carte.collection_id);
   if(!coll) return true;
+  // Les cartes McDonald's n'existent qu'en version normale : jamais de reverse (ni pokéball/masterball).
+  if(rarete!=='c'){
+    const _bl=(typeof blocs!=='undefined'?blocs:[]).find(b=>b.id===coll.bloc_id);
+    if(_bl && /mc\s?donald/i.test(_bl.nom||'')) return false;
+  }
   // Gentle Mates n'a pas le système pokéball/masterball de Pokémon, et sa
   // rareté officielle par carte (rarete_affichee, saisie à l'import) est
   // affichée à la place du libellé générique "Commune". Le reverse, lui,
